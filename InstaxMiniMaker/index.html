@@ -1,0 +1,187 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instax Mini</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eeeae3;color:#292920;font:15px system-ui;display:flex;align-items:center;justify-content:center;gap:clamp(30px,7vw,100px);min-height:100svh;flex-wrap:wrap;padding:32px}article{position:relative;width:min(340px,78vw,49vh);box-shadow:0 15px 40px #44301828}canvas{display:block;width:100%;touch-action:none;cursor:move}section{width:min(290px,100%)}h1{font:normal 42px Georgia;margin:8px 0 20px}small{font-weight:600;letter-spacing:2px}button,input{font:inherit;cursor:pointer;accent-color:#a44329}button,input[type=text]{border:1px solid #b7b3a9;border-radius:8px;padding:12px;background:transparent;color:inherit;width:100%}button:hover{background:#ffffff77}button:disabled{opacity:.5;cursor:default}#pick{background:#273d36;color:white;border:none;position:absolute;left:20%;width:60%;top:37%}label{display:block;margin:18px 0}input[type=text],input[type=range]{width:100%;display:block;margin-top:8px;cursor:auto}div{display:flex;gap:10px;align-items:center}div label{display:flex;align-items:center;gap:8px;margin:0;flex:1}input[type=color]{border:none;padding:0;width:38px;background:none}footer{display:flex;gap:8px;margin-top:24px}#save{background:#a44329;color:white;border:none}p{font-size:13px;line-height:1.55;color:#5b584f}
+section{width:min(340px,100%)}button{padding:9px}button.active{background:#273d36;color:white}
+select,input[type=number]{border:1px solid #b7b3a9;border-radius:6px;background:#fff9;padding:6px;font:inherit;width:84px}
+.row{margin-top:14px;justify-content:space-between}.row label{flex:auto}.row input{margin-left:auto}
+#presets{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}
+#presets button{padding:7px 0;font-size:12px}input[type=range]{cursor:pointer;margin:8px 0}
+h1{margin-bottom:12px}p{margin:9px 0}footer{margin-top:16px}label{margin:14px 0}
+@media screen and (max-width:770px){body{padding:18px;gap:22px;flex-direction:column}article{width:min(56vw,32vh)}h1{font-size:30px}}
+body{gap:clamp(24px,4vw,70px)}aside{width:min(280px,100%)}select{width:100%;padding:10px}#sheet{position:relative;width:100%;background:white;margin:15px auto;box-shadow:0 4px 20px #30261422;display:block;overflow:hidden}#sheet canvas{cursor:pointer;outline:1px dashed #c9c6bf;outline-offset:-1px;background:#f6f5f2}#sheet .selected{outline:2px solid #a44329;outline-offset:-2px}#which{white-space:nowrap}#paper{background:#273d36;color:white}#save{background:none;color:inherit;border:1px solid #b7b3a9}#note{margin-left:auto}#prev,#next{width:auto}#tools{justify-content:space-between;margin:8px 0}
+@media print{body,aside{display:block!important;margin:0;padding:0;width:auto;min-height:0;background:white}body> :not(aside),aside> :not(#sheet),#sheet canvas[data-photo="-1"]{display:none!important}#sheet{position:absolute;top:0;left:0;box-shadow:none;margin:0}#sheet canvas,#sheet canvas.selected{outline:.25pt solid #aaa;outline-offset:-.25pt;background:none}}
+</style><style id="pageStyle"></style>
+<article><canvas width="1260" height="2040" aria-label="Photo preview"></canvas><button id="pick">+ Add photo</button></article>
+<section><small>2.1 × 3.4 IN</small><h1>Instax Mini</h1>
+<input type="file" accept="image/*" hidden multiple id="file"><div><button id="replace">Choose photos</button><button id="add">Add</button><button id="remove">Remove</button></div><div id="tools"><button id="prev">‹</button><span id="which"></span><button id="next">›</button></div>
+<p>Drag the photo to reposition it.</p>
+<div><button id="fill" class="active">Fill frame</button><button id="fit">Fit photo</button><button id="reset">Reset</button></div>
+<div class="row"><label for="scale">Scale <input id="scale" type="number" min="1" max="1000" value="100"> %</label></div>
+<input aria-label="Scale slider" type="range" id="zoom" min="1" max="1000" value="100">
+<div id="presets"></div>
+<div class="row"><label for="angle">Rotation <input type="number" id="angle" min="-180" max="180" step=".1" value="0"> °</label></div>
+<input aria-label="Rotation slider" type="range" id="turn" min="-180" max="180" step=".1" value="0">
+<div><button id="left">↶ 90°</button><button id="zero">0°</button><button id="right">↷ 90°</button></div>
+<label>Caption<input type="text" id="caption" placeholder="Optional" maxlength="60"></label>
+<div><label>Frame<input id="frame" type="color" value="#ffffff"></label><label>Text<input id="ink" type="color" value="#292923"></label></div>
+<footer><button id="save" disabled>Save photo PNG</button></footer></section>
+<aside><label>Paper size<select id="stock"></select></label><div><strong id="count"></strong><small id="note" style="letter-spacing:0"></small></div>
+<div id="sheet"></div>
+<label><input id="repeat" type="checkbox" checked> Fill empty spaces with copies</label>
+<button id="paper" disabled>Print sheet</button>
+<p>Match the paper size and print at 100% with margins set to None. Turn off headers and footers if shown. Check the edges in print preview.</p></aside>
+<script>
+const $=s=>document.querySelector(s),c=$('canvas'),g=c.getContext('2d'),w=46*600/25.4,h=62*600/25.4,x=(1260-w)/2,y=5*600/25.4;
+let img,dx=0,dy=0,start,mode='fill';
+const zoom=$('#zoom'),turn=$('#turn'),presets=[];
+function update(){
+ $('#scale').value=zoom.value;$('#angle').value=turn.value;
+ for(const b of presets)b.classList.toggle('active',b.value===zoom.value);
+ for(const id of ['fill','fit'])$('#'+id).classList.toggle('active',mode===id);
+ draw()
+}
+function reset(modeName,angle=0){mode=modeName;dx=dy=0;zoom.value=100;turn.value=angle;update()}
+for(const id of ['fit','fill'])$('#'+id).onclick=()=>reset(id,turn.value);
+$('#reset').onclick=()=>reset('fill');
+for(const n of [10,25,50,75,90,100,125,150,200,300,500,1000]){
+ const b=document.createElement('button');b.textContent=n+'%';b.value=n;b.onclick=()=>{zoom.value=n;update()};
+ $('#presets').append(b);presets.push(b)
+}
+function rotate(d){turn.value=((+turn.value+d+540)%360-180).toFixed(1);update()}
+$('#left').onclick=()=>rotate(-90);$('#right').onclick=()=>rotate(90);$('#zero').onclick=()=>{turn.value=0;update()};
+for(const [field,slider] of [[$('#scale'),zoom],[$('#angle'),turn]]){
+ slider.oninput=update;
+ field.oninput=()=>{if(field.value!==''&&field.validity.valid){slider.value=field.value;draw()}};
+ field.onchange=()=>{if(field.value!=='')slider.value=field.value;update()};
+ field.onkeydown=e=>{if(e.key==='Enter')field.blur()}
+}
+c.addEventListener('wheel',e=>{if(!img)return;e.preventDefault();zoom.value=+zoom.value-5*Math.sign(e.deltaY);update()},{passive:false});
+function draw(){
+g.fillStyle=$('#frame').value;g.fillRect(0,0,1260,2040);
+g.save();g.beginPath();g.rect(x,y,w,h);g.clip();
+if(img){
+ const a=turn.value*Math.PI/180,co=Math.cos(a),si=Math.sin(a),u=Math.abs(co),v=Math.abs(si),iw=img.width,ih=img.height;
+ const cover=Math.max((w*u+h*v)/iw,(h*u+w*v)/ih);
+ const fit=Math.min(w/(iw*u+ih*v),h/(iw*v+ih*u));
+ const k=(mode==='fill'?cover:fit)*zoom.value/100,W=iw*k,H=ih*k;
+ const clamp=(n,m)=>Math.max(-m,Math.min(m,n));
+ if(mode==='fill'&&zoom.value>=100){
+ const px=clamp(dx*co+dy*si,Math.max(0,(W-w*u-h*v)/2)),py=clamp(-dx*si+dy*co,Math.max(0,(H-h*u-w*v)/2));
+ dx=px*co-py*si;dy=px*si+py*co
+ }else{
+ dx=clamp(dx,(w+W*u+H*v)*.45);dy=clamp(dy,(h+H*u+W*v)*.45)
+ }
+ g.translate(x+w/2+dx,y+h/2+dy);g.rotate(a);g.drawImage(img,-W/2,-H/2,W,H)}
+else{g.fillStyle='#dddcd6';g.fillRect(x,y,w,h)}
+g.restore();g.fillStyle=$('#ink').value;g.textAlign='center';g.textBaseline='middle';let size=86,t=$('#caption').value;do{g.font='italic '+size--+'px Georgia,serif'}while(g.measureText(t).width>w&&size>18);g.fillText(t,630,(2040+y+h)/2,w);if(!printing){snapshot();preview()}}
+document.querySelectorAll('#caption,#frame,#ink').forEach(i=>i.oninput=draw);
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY,dx,dy]};
+c.onpointermove=e=>{if(!start)return;let r=1260/c.getBoundingClientRect().width;dx=start[2]+(e.clientX-start[0])*r;dy=start[3]+(e.clientY-start[1])*r;draw()};
+c.onlostpointercapture=()=>start=null;
+$('#paper').onclick=()=>window.print();$('#save').onclick=()=>{let a=document.createElement('a');a.href=c.toDataURL();a.download='Instax.png';a.click()};
+const sizes=[
+ ['5R',5,7],['3R',3.5,5],['4R',4,6],['6R',6,8],['8R',8,10],['S8R',8,12],['10R',10,12],['11R',11,14],['12R',12,15],
+ ['A6',105,148],['A5',148,210],['A4',210,297],['A3',297,420],['Letter',8.5,11],['Long',8.5,13],['Legal',8.5,14],['Tabloid',11,17],['Single',2.1,3.4]
+];
+const stock=$('#stock'),sheet=$('#sheet'),repeat=$('#repeat'),photos=[];
+let active=0,slots=[],adding=false,Wp,Hp;
+for(const [label,w,h] of sizes)stock.add(new Option(label+' · '+w+' × '+h+(w>50?' mm':' in')));
+// Try horizontal and vertical cuts, including mixed orientations.
+function pack(width,height){
+ const memo=new Map(),cuts=n=>{const s=new Set();for(let i=0;i<=n;i+=21)for(let j=i||34;j<=n;j+=34)s.add(j);return [...s]};
+ const xs=cuts(width),ys=cuts(height);
+ function solve(a,b){
+  const key=a*1000+b;if(memo.has(key))return memo.get(key);
+  let best=a>=21&&b>=34?[[0,0,0]]:a>=34&&b>=21?[[0,0,1]]:[];
+  if(a*b>=1428&&best.length){
+   for(const vertical of [true,false])for(const d of vertical?xs:ys){
+    if(d>(vertical?a:b)-21)continue;
+    const left=vertical?solve(d,b):solve(a,d),right=vertical?solve(a-d,b):solve(a,b-d);
+    if(left.length+right.length>best.length)best=left.concat(right.map(([x,y,r])=>[x+(vertical?d:0),y+(vertical?0:d),r]));
+   }
+  }
+  memo.set(key,best);return best
+ }
+ return solve(width,height)
+}
+function layout(){
+ let [,a,b]=sizes[stock.selectedIndex];if(a>50){a/=25.4;b/=25.4}
+ Wp=a;Hp=b;slots=pack(Math.floor(a*10+.00001),Math.floor(b*10+.00001)).sort((p,q)=>p[1]-q[1]||p[0]-q[0]);
+ const ox=(a*10-Math.max(...slots.map(([x,y,r])=>x+(r?34:21))))/2;
+ const oy=(b*10-Math.max(...slots.map(([x,y,r])=>y+(r?21:34))))/2;
+ sheet.style.aspectRatio=a+'/'+b;
+ $('#pageStyle').textContent='@page{size:'+a+'in '+b+'in;margin:0}@media print{#sheet{width:'+a+'in;height:'+b+'in}}';
+ sheet.replaceChildren();
+ slots.forEach(([x,y,r],i)=>{
+  const tile=document.createElement('canvas');tile.width=252;tile.height=408;
+  tile.style.cssText='position:absolute;left:'+((x+ox+(r?34:0))*10/a)+'%;top:'+((y+oy)*10/b)+'%;width:'+210/a+'%;height:'+340/b+'%;transform-origin:0 0;transform:rotate('+(90*r)+'deg)';
+  tile.onclick=()=>{if(i<photos.length)selectPhoto(i);else $('#add').click()};
+  sheet.append(tile)
+ });preview()
+}
+function remember(){
+ if(!img)return;
+ Object.assign(photos[active],{img,dx,dy,mode,z:zoom.value,a:turn.value,caption:$('#caption').value,frame:$('#frame').value,ink:$('#ink').value})
+}
+function loadPhoto(i){
+ active=i;const p=photos[i];img=p?.img;dx=p?.dx||0;dy=p?.dy||0;mode=p?.mode||'fill';
+ zoom.value=p?.z||100;turn.value=p?.a||0;
+ for(const id of ['caption','frame','ink'])$('#'+id).value=p?.[id]??(id==='caption'?'':id==='frame'?'#ffffff':'#292923');
+ $('#pick').hidden=!!img;$('#replace').textContent=img?'Replace':'Choose photos';$('#save').disabled=$('#remove').disabled=!img;update()
+}
+function selectPhoto(i){remember();loadPhoto(i)}
+function preview(){
+ const n=photos.length,m=slots.length;
+ $('#count').textContent=m+' per sheet';
+ $('#which').textContent=n?'Photo '+(active+1)+' of '+n:'No photos yet';
+ $('#paper').disabled=!n||n>m;$('#add').disabled=n>=m;
+ $('#note').textContent=n>m?'Choose larger paper or remove '+(n-m)+' photo(s) to print.':(n?(repeat.checked?m:n):0)+' of '+m+' spaces used';
+ [...sheet.children].forEach((tile,i)=>{
+  const j=n&&(repeat.checked||i<n)?i%n:-1;
+  tile.dataset.photo=j;tile.classList.toggle('selected',i===active&&n>0);
+  tile.title=i<n?'Edit photo '+(i+1):'Add photo';
+  const ctx=tile.getContext('2d');ctx.clearRect(0,0,tile.width,tile.height);
+  if(j<0)return;
+  if(j===active)ctx.drawImage(c,0,0,tile.width,tile.height);
+  else if(photos[j].thumb)ctx.drawImage(photos[j].thumb,0,0,tile.width,tile.height)
+ })
+}
+function snapshot(){
+ if(!img)return;
+ remember();const t=photos[active].thumb??=document.createElement('canvas');t.width=252;t.height=408;t.getContext('2d').drawImage(c,0,0,252,408)
+}
+$('#pick').onclick=$('#replace').onclick=()=>{adding=false;$('#file').click()};
+$('#add').onclick=()=>{adding=true;$('#file').click()};
+$('#remove').onclick=()=>{photos.splice(active,1);loadPhoto(Math.max(0,active-1))};
+$('#file').onchange=async e=>{
+ const files=[...e.target.files];e.target.value='';remember();
+ let first=-1,skipped=0;
+ for(const f of files){
+  const replacing=!adding&&photos.length&&first<0;
+  if(!replacing&&photos.length>=slots.length){skipped++;continue}
+  const a=new Image();a.src=URL.createObjectURL(f);
+  try{await a.decode()}catch{skipped++;continue}finally{URL.revokeObjectURL(a.src)}
+  const i=replacing?active:photos.length;
+  photos[i]={img:a,frame:$('#frame').value,ink:$('#ink').value,caption:replacing?$('#caption').value:''};
+  if(first<0)first=i;loadPhoto(i)
+ }
+ if(first>=0)loadPhoto(first);
+ if(skipped)alert(skipped+' file(s) skipped. Check sheet capacity and image format.')
+};
+stock.onchange=layout;repeat.onchange=preview;
+$('#prev').onclick=()=>{if(photos.length)selectPhoto((active+photos.length-1)%photos.length)};
+$('#next').onclick=()=>{if(photos.length)selectPhoto((active+1)%photos.length)};
+let printing=false;
+window.onbeforeprint=()=>{
+ if(printing||!img)return;printing=true;remember();const original=active;
+ for(let i=0;i<Math.min(photos.length,slots.length);i++){
+  loadPhoto(i);
+  for(const tile of sheet.querySelectorAll('[data-photo="'+i+'"]')){
+   tile.style.width="1260px";tile.style.height="2040px";tile.style.transform+=" scale(0.16)";tile.width=1260;tile.height=2040;tile.getContext('2d').drawImage(c,0,0)
+  }
+ }
+ loadPhoto(original)
+};
+window.onafterprint=()=>{printing=false;layout()};
+layout();loadPhoto(0);
+</script></html>
