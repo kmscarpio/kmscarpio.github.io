@@ -52,6 +52,7 @@ body{gap:clamp(24px,4vw,70px)}aside{width:min(280px,100%)}select{width:100%;padd
  #shot button{font-size:14px}
 }
 @media screen and (max-width:770px){#mini,#shot{padding:18px;flex-direction:column}#shot figure{width:min(100%,380px)}#result{max-height:50svh}}
+.film{margin:12px 0;gap:8px}.film select{width:auto;flex:1;min-width:0}.film button{width:auto;font-size:13px;padding:11px 9px}.film span{font-size:14px}
 </style><style id="pageStyle"></style>
 <body><div id="pages"></div><nav><a href="#mini">Instax Mini</a><a href="#shot">Shot on ↗</a></nav><div id="mini" ><article><canvas width="1260" height="2040" aria-label="Photo preview"></canvas><button id="pick">+ Add photo</button></article>
 <section><small>2.1 × 3.4 IN</small><h1>Instax Mini</h1>
@@ -64,6 +65,7 @@ body{gap:clamp(24px,4vw,70px)}aside{width:min(280px,100%)}select{width:100%;padd
 <div class="row"><label for="angle">Rotation <input type="number" id="angle" min="-180" max="180" step=".1" value="0"> °</label></div>
 <input aria-label="Rotation slider" type="range" id="turn" min="-180" max="180" step=".1" value="0">
 <div><button id="left">↶ 90°</button><button id="zero">0°</button><button id="right">↷ 90°</button></div>
+<div class="film"><span>Filter</span><select class="look" aria-label="Filter"></select><button class="apply" title="Use this filter for all photos in this editor">Apply to all</button></div>
 <label>Caption<input type="text" id="caption" placeholder="Optional" maxlength="60"></label>
 <div><label>Frame<input id="frame" type="color" value="#ffffff"></label><label>Text<input id="ink" type="color" value="#292923"></label></div>
 <footer><button id="save" disabled>Save photo PNG</button></footer></section>
@@ -100,8 +102,73 @@ for(const [field,slider] of [[$('#scale'),zoom],[$('#angle'),turn]]){
  field.onkeydown=e=>{if(e.key==='Enter')field.blur()}
 }
 c.addEventListener('wheel',e=>{if(!img)return;e.preventDefault();zoom.value=+zoom.value-5*Math.sign(e.deltaY);update()},{passive:false});
+// Map shadow, midtone and highlight colors separately from saturation.
+// No color processing touches the border, captions or EXIF text.
+const looks=[
+ ['Original'],
+ ['Black & white',0,[4,4,4],[126,126,126],[251,251,251],1.16,0],
+ ['Golden 70s',.91,[23,12,6],[161,134,104],[255,245,211],1.02,6],
+ ['Faded 90s',.68,[37,37,46],[148,145,142],[245,238,224],.93,8],
+ ['Dusty rose',.78,[31,18,30],[161,126,130],[255,232,222],.99,5],
+ ['Vintage teal',.84,[7,26,31],[115,143,137],[250,243,213],1.13,6],
+ ['Antique sepia',.09,[32,18,9],[162,127,85],[255,244,206],1.04,9]
+].map(([name,sat,lo,mid,hi,contrast,grain],id)=>{
+ if(!id)return {name};
+ const lut=lo.map((v,ch)=>Float32Array.from({length:256},(_,i)=>{
+  const t=i/255;
+  return v+(hi[ch]-v)*t+4*t*(1-t)*(mid[ch]-(v+hi[ch])/2)+
+   (contrast-1)*256*t*(1-t)*(2*t-1)*2
+ }));
+ return {name,sat,lut,grain}
+});
+function tone(ctx,id,x,y,w,h){
+ const {sat,lut:[red,green,blue],grain}=looks[id];
+ const pixels=ctx.getImageData(x,y,w,h),d=pixels.data;
+ let seed=78311;
+ for(let i=0;i<d.length;i+=4){
+  const lum=(54*d[i]+183*d[i+1]+19*d[i+2]+128)>>8;
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  const noise=((seed>>>24)/255-.5)*grain;
+  d[i]=red[Math.round(lum+(d[i]-lum)*sat)]+noise;
+  d[i+1]=green[Math.round(lum+(d[i+1]-lum)*sat)]+noise;
+  d[i+2]=blue[Math.round(lum+(d[i+2]-lum)*sat)]+noise
+ }
+ ctx.putImageData(pixels,x,y)
+}
+function filterControls(root,items,index,redraw,thumbnail){
+ const menu=$(root+' .look'),all=$(root+' .apply');
+ looks.forEach(({name},i)=>menu.add(new Option(name,i)));
+ menu.onchange=()=>{
+  const item=items[index()];if(!item)return;
+  item.look=+menu.value;redraw()
+ };
+ all.onclick=()=>{
+  const id=+menu.value;
+  for(const item of items){
+   if((item.look||0)===id)continue;
+   item.look=id;thumbnail(item)
+  }
+  redraw()
+ };
+ return ()=>{
+  menu.value=items[index()]?.look||0;
+  menu.disabled=!items.length;all.disabled=items.length<2
+ }
+}
+const layer=document.createElement('canvas'),layerCtx=layer.getContext('2d',{willReadFrequently:true});
+function drawNegative(g,p,a,W,H,dx,dy){
+ g.translate(x+w/2+dx,y+h/2+dy);g.rotate(a);g.drawImage(p.img,-W/2,-H/2,W,H)
+}
+function miniThumb(item){
+ const t=item.thumb??=document.createElement('canvas');
+ t.width=252;t.height=408;
+ const ctx=t.getContext('2d');ctx.scale(.2,.2);renderMini(ctx,item)
+}
+
+const photos=[];let active=0;
+const miniControls=filterControls('#mini',photos,()=>active,draw,miniThumb);
 function draw(){
- const p={img,dx,dy,mode,z:zoom.value,a:turn.value,caption:$('#caption').value,frame:$('#frame').value,ink:$('#ink').value};
+ const p={look:photos[active]?.look,img,dx,dy,mode,z:zoom.value,a:turn.value,caption:$('#caption').value,frame:$('#frame').value,ink:$('#ink').value};
  renderMini(g,p);dx=p.dx;dy=p.dy;snapshot();preview()
 }
 function renderMini(g,p){
@@ -120,7 +187,16 @@ if(img){
  }else{
  dx=clamp(dx,(w+W*u+H*v)*.45);dy=clamp(dy,(h+H*u+W*v)*.45)
  }
- g.translate(x+w/2+dx,y+h/2+dy);g.rotate(a);g.drawImage(img,-W/2,-H/2,W,H)}
+ if(p.look){
+  const scale=g.getTransform().a;
+  const lw=Math.ceil(w*scale),lh=Math.ceil(h*scale);
+  if(layer.width!==lw||layer.height!==lh){layer.width=lw;layer.height=lh}
+  layerCtx.resetTransform();layerCtx.clearRect(0,0,lw,lh);
+  layerCtx.scale(lw/w,lh/h);layerCtx.translate(-x,-y);
+  drawNegative(layerCtx,p,a,W,H,dx,dy);
+  tone(layerCtx,p.look,0,0,lw,lh);g.drawImage(layer,x,y,w,h)
+ }else drawNegative(g,p,a,W,H,dx,dy)
+}
 else{g.fillStyle='#dddcd6';g.fillRect(x,y,w,h)}
 g.restore();g.fillStyle=p.ink;g.textAlign='center';g.textBaseline='middle';let size=86,t=p.caption;do{g.font='italic '+size--+'px Georgia,serif'}while(g.measureText(t).width>w&&size>18);g.fillText(t,630,(2040+y+h)/2,w);p.dx=dx;p.dy=dy;}
 document.querySelectorAll('#caption,#frame,#ink').forEach(i=>i.oninput=draw);
@@ -132,7 +208,7 @@ const sizes=[
  ['5R',5,7],['3R',3.5,5],['4R',4,6],['6R',6,8],['8R',8,10],['S8R',8,12],['10R',10,12],['11R',11,14],['12R',12,15],
  ['A6',105,148],['A5',148,210],['A4',210,297],['A3',297,420],['Letter',8.5,11],['Long',8.5,13],['Legal',8.5,14],['Tabloid',11,17],['Single',2.1,3.4]
 ];
-const photos=[];let active=0;
+
 // Try horizontal and vertical cuts, including mixed orientations.
 function pack(width,height){
  const memo=new Map(),cuts=n=>{const s=new Set();for(let i=0;i<=n;i+=21)for(let j=i||34;j<=n;j+=34)s.add(j);return [...s]};
@@ -156,7 +232,7 @@ function remember(){
  Object.assign(photos[active],{img,dx,dy,mode,z:zoom.value,a:turn.value,caption:$('#caption').value,frame:$('#frame').value,ink:$('#ink').value})
 }
 function loadPhoto(i){
- active=i;const p=photos[i];img=p?.img;dx=p?.dx||0;dy=p?.dy||0;mode=p?.mode||'fill';
+ active=i;miniControls();const p=photos[i];img=p?.img;dx=p?.dx||0;dy=p?.dy||0;mode=p?.mode||'fill';
  zoom.value=p?.z||100;turn.value=p?.a||0;
  for(const id of ['caption','frame','ink'])$('#'+id).value=p?.[id]??(id==='caption'?'':id==='frame'?'#ffffff':'#292923');
  $('#pick').hidden=!!img;$('#replace').disabled=!img;$('#save').disabled=$('#remove').disabled=!img;update()
@@ -170,7 +246,7 @@ let requested='',printing=false;
 function preview(){if(!printing)jobs.mini?.refresh()}
 function setup(id,list,index,select,render,ingest){
  const mini=id==='mini',root=$('#'+id),find=s=>root.querySelector(s);
- const paper=find('select'),grid=find('.grid'),box=find('.copies'),btn=find('.print'),picker=find('[type=file]'),batch=find('.batch');
+ const paper=find('aside select'),grid=find('.grid'),box=find('.copies'),btn=find('.print'),picker=find('[type=file]'),batch=find('.batch');
  for(const [label,w,h] of sizes)paper.add(new Option(label+' · '+w+' × '+h+(w>50?' mm':' in')));
  let width,height,tiles=[],busy=false,queue=Promise.resolve();
  function layout(){
@@ -293,8 +369,7 @@ setup('mini',photos,()=>active,loadPhoto,(item,tile)=>{
  const ctx=tile.getContext('2d');ctx.scale(ratio,ratio);renderMini(ctx,item)
 },async(file,img,prior)=>{
  const p={img,file,frame:$('#frame').value,ink:$('#ink').value,caption:prior?.caption||'',dx:0,dy:0,mode:'fill',z:100,a:0};
- p.thumb=document.createElement('canvas');p.thumb.width=252;p.thumb.height=408;
- const ctx=p.thumb.getContext('2d');ctx.scale(.2,.2);renderMini(ctx,p);return p
+ miniThumb(p);return p
 });
 loadPhoto(0);
 </script>
@@ -334,6 +409,7 @@ SOFTWARE.*/
 <p>Drop files here or select multiple photos. Photos stay on your device.</p><p class="batch" role="status"></p>
 <div class="pager"><button class="previous" aria-label="Previous photo">‹</button><span class="position"></span><button class="following" aria-label="Next photo">›</button></div>
 <p role="status" id="feedback">Choose an original photo to read its camera settings. Photos stay on your device.</p>
+<div class="film"><span>Filter</span><select class="look" aria-label="Filter"></select><button class="apply" title="Use this filter for all photos in this editor">Apply to all</button></div>
 <label>Camera<input id="camera" type="text" maxlength="90" placeholder="Make and model"></label>
 <div><label>Focal length<input type="text" id="focal" maxlength="18" placeholder="mm"></label><label>Aperture<input type="text" id="aperture" maxlength="18" placeholder="f/"></label></div>
 <div><label>Shutter speed<input type="text" id="shutter" maxlength="18" placeholder="seconds"></label><label>ISO<input type="text" id="iso" maxlength="16" placeholder="ISO"></label></div>
@@ -367,6 +443,7 @@ function renderShot(item,out,max){
  out.width=w+2*pad;out.height=h+pad+Math.round(w*(camera||line.length ? .12 : .025));
  ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);
  ctx.drawImage(photo,pad,pad,w,h);
+ if(item.look)tone(ctx,item.look,pad,pad,w,h);
  ctx.translate(out.width/2,h+pad);ctx.scale(w/1000,w/1000);
  const font='px Arial, sans-serif';
  if(camera){
@@ -384,8 +461,11 @@ function thumb(item){
  const thumb=item.thumb??=document.createElement('canvas');
  renderShot(item,thumb,400)
 }
+const shotControls=filterControls('#shot',shots,()=>current,()=>{
+ thumb(shots[current]);show(current)
+},thumb);
 function show(i){
- current=i;const p=shots[i];
+ current=i;shotControls();const p=shots[i];
  fields.forEach((el,k)=>{el.value=p?.values[k]??'';el.disabled=!p});
  out.hidden=!p;$('#chooseShot').hidden=!!p;
  $('#exportShot').disabled=$('#removeShot').disabled=!p;
