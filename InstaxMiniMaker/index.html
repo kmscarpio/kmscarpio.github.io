@@ -8,8 +8,33 @@ select,input[type=number]{border:1px solid #b7b3a9;border-radius:6px;background:
 #presets button{padding:7px 0;font-size:12px}input[type=range]{cursor:pointer;margin:8px 0}
 h1{margin-bottom:12px}p{margin:9px 0}footer{margin-top:16px}label{margin:14px 0}
 @media screen and (max-width:770px){body{padding:18px;gap:22px;flex-direction:column}article{width:min(56vw,32vh)}h1{font-size:30px}}
-body{gap:clamp(24px,4vw,70px)}aside{width:min(280px,100%)}select{width:100%;padding:10px}#sheet{position:relative;width:100%;background:white;margin:15px auto;box-shadow:0 4px 20px #30261422;display:block;overflow:hidden}#sheet canvas{cursor:pointer;outline:1px dashed #c9c6bf;outline-offset:-1px;background:#f6f5f2}#sheet .selected{outline:2px solid #a44329;outline-offset:-2px}#which{white-space:nowrap}#paper{background:#273d36;color:white}#save{background:none;color:inherit;border:1px solid #b7b3a9}#note{margin-left:auto}#prev,#next{width:auto}#tools{justify-content:space-between;margin:8px 0}
-@media print{#mini{display:contents}body,aside{display:block!important;margin:0;padding:0;width:auto;min-height:0;background:white}body> :not(#mini),#mini> :not(aside),aside> :not(#sheet),#sheet canvas[data-photo="-1"]{display:none!important}#sheet{position:absolute;top:0;left:0;box-shadow:none;margin:0}#sheet canvas,#sheet canvas.selected{outline:.25pt solid #aaa;outline-offset:-.25pt;background:none}}
+body{gap:clamp(24px,4vw,70px)}aside{width:min(280px,100%)}select{width:100%;padding:10px}#which{white-space:nowrap}#paper{background:#273d36;color:white}#save{background:none;color:inherit;border:1px solid #b7b3a9}#note{margin-left:auto}#prev,#next{width:auto}#tools{justify-content:space-between;margin:8px 0}
+#pages{display:none}
+@media print{
+ body{display:block;margin:0;padding:0;min-height:0;background:white}
+ body>:not(#pages){display:none!important}
+ #pages{display:block}
+ .page{position:relative;display:block;overflow:hidden;break-inside:avoid}
+ .page+.page{break-before:page}
+ .page.mini canvas{outline:.25pt solid #aaa;outline-offset:-.25pt}
+}
+.grid{position:relative;display:block;background:white;margin:12px auto;box-shadow:0 4px 20px #30261422;overflow:hidden;width:100%}
+.grid canvas{cursor:pointer;outline:1px dashed #c9c6bf;outline-offset:-1px}
+.grid canvas.chosen{outline:2px solid #a44329;outline-offset:-2px}
+.grid canvas[data-photo="-1"]{background:#f6f5f2}
+.pager{justify-content:space-between;margin:10px 0}
+.pager button{width:auto;padding:6px 14px}
+.summary{font-size:13px;margin-left:auto}
+.batch:empty{display:none}
+.batch{color:#893a23}
+#mini.dropping,#shot.dropping{background:#d6e6dd;outline:3px dashed #273d36;outline-offset:-10px}
+#mini #add,#shot .print{background:#273d36;color:white}
+#shot #exportShot{background:none;color:inherit;border:1px solid #b7b3a9;padding:9px}
+#shot figure{max-width:380px}
+#shot #result{max-width:min(100%,380px)}
+#shot .pager,#mini .pager{font-variant-numeric:tabular-nums}
+#shot #removeShot{width:auto}
+@media screen and (max-width:770px){#mini aside,#shot aside{width:min(340px,100%)}}
 @media screen{
  body{display:block;padding:0}
  nav{display:flex;justify-content:center;gap:6px;position:sticky;top:0;z-index:3;padding:10px;background:#eeeae3;border-bottom:1px solid #dad5cc}
@@ -28,10 +53,10 @@ body{gap:clamp(24px,4vw,70px)}aside{width:min(280px,100%)}select{width:100%;padd
 }
 @media screen and (max-width:770px){#mini,#shot{padding:18px;flex-direction:column}#shot figure{width:min(100%,380px)}#result{max-height:50svh}}
 </style><style id="pageStyle"></style>
-<body><nav><a href="#mini">Instax Mini</a><a href="#shot">Shot on ↗</a></nav><div id="mini" ><article><canvas width="1260" height="2040" aria-label="Photo preview"></canvas><button id="pick">+ Add photo</button></article>
+<body><div id="pages"></div><nav><a href="#mini">Instax Mini</a><a href="#shot">Shot on ↗</a></nav><div id="mini" ><article><canvas width="1260" height="2040" aria-label="Photo preview"></canvas><button id="pick">+ Add photo</button></article>
 <section><small>2.1 × 3.4 IN</small><h1>Instax Mini</h1>
-<input type="file" accept="image/*" hidden multiple id="file"><div><button id="replace">Choose photos</button><button id="add">Add</button><button id="remove">Remove</button></div><div id="tools"><button id="prev">‹</button><span id="which"></span><button id="next">›</button></div>
-<p>Drag the photo to reposition it.</p>
+<input type="file" accept="image/*" hidden multiple id="file"><input type="file" accept="image/*" hidden id="singleFile"><div><button id="add">Add photos</button><button id="replace">Replace</button><button id="remove">Remove</button></div><div class="pager" id="tools"><button class="previous" id="prev">‹</button><span class="position" id="which"></span><button class="following" id="next">›</button></div>
+<p>Drop files here or select multiple photos. Drag a photo to reposition it.</p><p class="batch" role="status"></p>
 <div><button id="fill" class="active">Fill frame</button><button id="fit">Fit photo</button><button id="reset">Reset</button></div>
 <div class="row"><label for="scale">Scale <input id="scale" type="number" min="1" max="1000" value="100"> %</label></div>
 <input aria-label="Scale slider" type="range" id="zoom" min="1" max="1000" value="100">
@@ -42,11 +67,13 @@ body{gap:clamp(24px,4vw,70px)}aside{width:min(280px,100%)}select{width:100%;padd
 <label>Caption<input type="text" id="caption" placeholder="Optional" maxlength="60"></label>
 <div><label>Frame<input id="frame" type="color" value="#ffffff"></label><label>Text<input id="ink" type="color" value="#292923"></label></div>
 <footer><button id="save" disabled>Save photo PNG</button></footer></section>
-<aside><label>Paper size<select id="stock"></select></label><div><strong id="count"></strong><small id="note" style="letter-spacing:0"></small></div>
-<div id="sheet"></div>
-<label><input id="repeat" type="checkbox" checked> Fill empty spaces with copies</label>
-<button id="paper" disabled>Print sheet</button>
-<p>Match the paper size and print at 100% with margins set to None. Turn off headers and footers if shown. Check the edges in print preview.</p></aside></div>
+<aside><label>Paper size<select id="stock"></select></label>
+ <div><strong class="total"></strong><span class="summary"></span></div>
+ <div class="grid" id="sheet"></div>
+ <div class="pager"><button class="back" aria-label="Previous sheet">‹</button><span class="sheetLabel"></span><button class="forward" aria-label="Next sheet">›</button></div>
+ <label><input class="copies" id="repeat" type="checkbox"> Fill empty spaces with copies</label>
+ <button class="print" id="paper" disabled>Print sheet</button>
+ <p>Use the same paper size, 100% scale and one page per sheet. Set margins to None and turn off headers and footers.</p></aside></div>
 <script>
 const $=s=>document.querySelector(s),c=$('canvas'),g=c.getContext('2d'),w=46*600/25.4,h=62*600/25.4,x=(1260-w)/2,y=5*600/25.4;
 let img,dx=0,dy=0,start,mode='fill';
@@ -74,15 +101,20 @@ for(const [field,slider] of [[$('#scale'),zoom],[$('#angle'),turn]]){
 }
 c.addEventListener('wheel',e=>{if(!img)return;e.preventDefault();zoom.value=+zoom.value-5*Math.sign(e.deltaY);update()},{passive:false});
 function draw(){
-g.fillStyle=$('#frame').value;g.fillRect(0,0,1260,2040);
+ const p={img,dx,dy,mode,z:zoom.value,a:turn.value,caption:$('#caption').value,frame:$('#frame').value,ink:$('#ink').value};
+ renderMini(g,p);dx=p.dx;dy=p.dy;snapshot();preview()
+}
+function renderMini(g,p){
+ let {img,dx,dy,mode}=p;
+ g.fillStyle=p.frame;g.fillRect(0,0,1260,2040);
 g.save();g.beginPath();g.rect(x,y,w,h);g.clip();
 if(img){
- const a=turn.value*Math.PI/180,co=Math.cos(a),si=Math.sin(a),u=Math.abs(co),v=Math.abs(si),iw=img.width,ih=img.height;
+ const a=p.a*Math.PI/180,co=Math.cos(a),si=Math.sin(a),u=Math.abs(co),v=Math.abs(si),iw=img.width,ih=img.height;
  const cover=Math.max((w*u+h*v)/iw,(h*u+w*v)/ih);
  const fit=Math.min(w/(iw*u+ih*v),h/(iw*v+ih*u));
- const k=(mode==='fill'?cover:fit)*zoom.value/100,W=iw*k,H=ih*k;
+ const k=(mode==='fill'?cover:fit)*p.z/100,W=iw*k,H=ih*k;
  const clamp=(n,m)=>Math.max(-m,Math.min(m,n));
- if(mode==='fill'&&zoom.value>=100){
+ if(mode==='fill'&&p.z>=100){
  const px=clamp(dx*co+dy*si,Math.max(0,(W-w*u-h*v)/2)),py=clamp(-dx*si+dy*co,Math.max(0,(H-h*u-w*v)/2));
  dx=px*co-py*si;dy=px*si+py*co
  }else{
@@ -90,19 +122,17 @@ if(img){
  }
  g.translate(x+w/2+dx,y+h/2+dy);g.rotate(a);g.drawImage(img,-W/2,-H/2,W,H)}
 else{g.fillStyle='#dddcd6';g.fillRect(x,y,w,h)}
-g.restore();g.fillStyle=$('#ink').value;g.textAlign='center';g.textBaseline='middle';let size=86,t=$('#caption').value;do{g.font='italic '+size--+'px Georgia,serif'}while(g.measureText(t).width>w&&size>18);g.fillText(t,630,(2040+y+h)/2,w);if(!printing){snapshot();preview()}}
+g.restore();g.fillStyle=p.ink;g.textAlign='center';g.textBaseline='middle';let size=86,t=p.caption;do{g.font='italic '+size--+'px Georgia,serif'}while(g.measureText(t).width>w&&size>18);g.fillText(t,630,(2040+y+h)/2,w);p.dx=dx;p.dy=dy;}
 document.querySelectorAll('#caption,#frame,#ink').forEach(i=>i.oninput=draw);
 c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);start=[e.clientX,e.clientY,dx,dy]};
 c.onpointermove=e=>{if(!start)return;let r=1260/c.getBoundingClientRect().width;dx=start[2]+(e.clientX-start[0])*r;dy=start[3]+(e.clientY-start[1])*r;draw()};
 c.onlostpointercapture=()=>start=null;
-$('#paper').onclick=()=>window.print();$('#save').onclick=()=>{let a=document.createElement('a');a.href=c.toDataURL();a.download='Instax.png';a.click()};
+$('#save').onclick=()=>{let a=document.createElement('a');a.href=c.toDataURL();a.download='Instax.png';a.click()};
 const sizes=[
  ['5R',5,7],['3R',3.5,5],['4R',4,6],['6R',6,8],['8R',8,10],['S8R',8,12],['10R',10,12],['11R',11,14],['12R',12,15],
  ['A6',105,148],['A5',148,210],['A4',210,297],['A3',297,420],['Letter',8.5,11],['Long',8.5,13],['Legal',8.5,14],['Tabloid',11,17],['Single',2.1,3.4]
 ];
-const stock=$('#stock'),sheet=$('#sheet'),repeat=$('#repeat'),photos=[];
-let active=0,slots=[],adding=false,Wp,Hp;
-for(const [label,w,h] of sizes)stock.add(new Option(label+' · '+w+' × '+h+(w>50?' mm':' in')));
+const photos=[];let active=0;
 // Try horizontal and vertical cuts, including mixed orientations.
 function pack(width,height){
  const memo=new Map(),cuts=n=>{const s=new Set();for(let i=0;i<=n;i+=21)for(let j=i||34;j<=n;j+=34)s.add(j);return [...s]};
@@ -121,21 +151,6 @@ function pack(width,height){
  }
  return solve(width,height)
 }
-function layout(){
- let [,a,b]=sizes[stock.selectedIndex];if(a>50){a/=25.4;b/=25.4}
- Wp=a;Hp=b;slots=pack(Math.floor(a*10+.00001),Math.floor(b*10+.00001)).sort((p,q)=>p[1]-q[1]||p[0]-q[0]);
- const ox=(a*10-Math.max(...slots.map(([x,y,r])=>x+(r?34:21))))/2;
- const oy=(b*10-Math.max(...slots.map(([x,y,r])=>y+(r?21:34))))/2;
- sheet.style.aspectRatio=a+'/'+b;
- $('#pageStyle').textContent='@page{size:'+a+'in '+b+'in;margin:0}@media print{#sheet{width:'+a+'in;height:'+b+'in}}';
- sheet.replaceChildren();
- slots.forEach(([x,y,r],i)=>{
-  const tile=document.createElement('canvas');tile.width=252;tile.height=408;
-  tile.style.cssText='position:absolute;left:'+((x+ox+(r?34:0))*10/a)+'%;top:'+((y+oy)*10/b)+'%;width:'+210/a+'%;height:'+340/b+'%;transform-origin:0 0;transform:rotate('+(90*r)+'deg)';
-  tile.onclick=()=>{if(i<photos.length)selectPhoto(i);else $('#add').click()};
-  sheet.append(tile)
- });preview()
-}
 function remember(){
  if(!img)return;
  Object.assign(photos[active],{img,dx,dy,mode,z:zoom.value,a:turn.value,caption:$('#caption').value,frame:$('#frame').value,ink:$('#ink').value})
@@ -144,63 +159,144 @@ function loadPhoto(i){
  active=i;const p=photos[i];img=p?.img;dx=p?.dx||0;dy=p?.dy||0;mode=p?.mode||'fill';
  zoom.value=p?.z||100;turn.value=p?.a||0;
  for(const id of ['caption','frame','ink'])$('#'+id).value=p?.[id]??(id==='caption'?'':id==='frame'?'#ffffff':'#292923');
- $('#pick').hidden=!!img;$('#replace').textContent=img?'Replace':'Choose photos';$('#save').disabled=$('#remove').disabled=!img;update()
-}
-function selectPhoto(i){remember();loadPhoto(i)}
-function preview(){
- const n=photos.length,m=slots.length;
- $('#count').textContent=m+' per sheet';
- $('#which').textContent=n?'Photo '+(active+1)+' of '+n:'No photos yet';
- $('#paper').disabled=!n||n>m;$('#add').disabled=n>=m;
- $('#note').textContent=n>m?'Choose larger paper or remove '+(n-m)+' photo(s) to print.':(n?(repeat.checked?m:n):0)+' of '+m+' spaces used';
- [...sheet.children].forEach((tile,i)=>{
-  const j=n&&(repeat.checked||i<n)?i%n:-1;
-  tile.dataset.photo=j;tile.classList.toggle('selected',i===active&&n>0);
-  tile.title=i<n?'Edit photo '+(i+1):'Add photo';
-  const ctx=tile.getContext('2d');ctx.clearRect(0,0,tile.width,tile.height);
-  if(j<0)return;
-  if(j===active)ctx.drawImage(c,0,0,tile.width,tile.height);
-  else if(photos[j].thumb)ctx.drawImage(photos[j].thumb,0,0,tile.width,tile.height)
- })
+ $('#pick').hidden=!!img;$('#replace').disabled=!img;$('#save').disabled=$('#remove').disabled=!img;update()
 }
 function snapshot(){
  if(!img)return;
  remember();const t=photos[active].thumb??=document.createElement('canvas');t.width=252;t.height=408;t.getContext('2d').drawImage(c,0,0,252,408)
 }
-$('#pick').onclick=$('#replace').onclick=()=>{adding=false;$('#file').click()};
-$('#add').onclick=()=>{adding=true;$('#file').click()};
-$('#remove').onclick=()=>{photos.splice(active,1);loadPhoto(Math.max(0,active-1))};
-$('#file').onchange=async e=>{
- const files=[...e.target.files];e.target.value='';remember();
- let first=-1,skipped=0;
- for(const f of files){
-  const replacing=!adding&&photos.length&&first<0;
-  if(!replacing&&photos.length>=slots.length){skipped++;continue}
-  const a=new Image();a.src=URL.createObjectURL(f);
-  try{await a.decode()}catch{skipped++;continue}finally{URL.revokeObjectURL(a.src)}
-  const i=replacing?active:photos.length;
-  photos[i]={img:a,file:f,frame:$('#frame').value,ink:$('#ink').value,caption:replacing?$('#caption').value:''};
-  if(first<0)first=i;loadPhoto(i)
- }
- if(first>=0)loadPhoto(first);
- if(skipped)alert(skipped+' file(s) skipped. Check sheet capacity and image format.')
-};
-stock.onchange=layout;repeat.onchange=preview;
-$('#prev').onclick=()=>{if(photos.length)selectPhoto((active+photos.length-1)%photos.length)};
-$('#next').onclick=()=>{if(photos.length)selectPhoto((active+1)%photos.length)};
-let printing=false;
-window.onbeforeprint=()=>{
- if(printing||!img)return;printing=true;remember();const original=active;
- for(let i=0;i<Math.min(photos.length,slots.length);i++){
-  loadPhoto(i);
-  for(const tile of sheet.querySelectorAll('[data-photo="'+i+'"]')){
-   tile.style.width="1260px";tile.style.height="2040px";tile.style.transform+=" scale(0.16)";tile.width=1260;tile.height=2040;tile.getContext('2d').drawImage(c,0,0)
+const jobs={},printRoot=$('#pages');
+let requested='',printing=false;
+function preview(){if(!printing)jobs.mini?.refresh()}
+function setup(id,list,index,select,render,ingest){
+ const mini=id==='mini',root=$('#'+id),find=s=>root.querySelector(s);
+ const paper=find('select'),grid=find('.grid'),box=find('.copies'),btn=find('.print'),picker=find('[type=file]'),batch=find('.batch');
+ for(const [label,w,h] of sizes)paper.add(new Option(label+' · '+w+' × '+h+(w>50?' mm':' in')));
+ let width,height,tiles=[],busy=false,queue=Promise.resolve();
+ function layout(){
+  let [,a,b]=sizes[paper.selectedIndex];if(a>50){a/=25.4;b/=25.4}
+  width=a;height=b;
+  if(mini){
+   const slots=pack(Math.floor(a*10+.00001),Math.floor(b*10+.00001)).sort((p,q)=>p[1]-q[1]||p[0]-q[0]);
+   const ox=(a*10-Math.max(...slots.map(([x,y,r])=>x+(r?34:21))))/2;
+   const oy=(b*10-Math.max(...slots.map(([x,y,r])=>y+(r?21:34))))/2;
+   tiles=slots.map(([x,y,r])=>[(x+ox)/10,(y+oy)/10,r?3.4:2.1,r?2.1:3.4]);
+  }else{
+   const n=+find('#per').value,cols=({1:1,2:1,4:2,6:2,9:3})[n],rows=n/cols;
+   const gap=Math.min(.16,a/35),cw=(a-gap*2)/cols,ch=(b-gap*2)/rows;
+   tiles=Array.from({length:n},(_,i)=>[gap+i%cols*cw,gap+Math.floor(i/cols)*ch,cw,ch]);
   }
+  grid.style.aspectRatio=a+'/'+b;refresh()
  }
- loadPhoto(original)
+ function tileAt(offset){return offset<list.length?offset:box.checked&&list.length?offset%list.length:-1}
+ function sheetAt(sheet,page,hard){
+  sheet.replaceChildren();
+  tiles.forEach(([x,y,w,h],i)=>{
+   const offset=page*tiles.length+i,j=tileAt(offset),item=list[j];
+   if(!item&&hard)return;
+   const tile=document.createElement('canvas');
+   const rotate=mini?w>h:item&&(w>h)!==(item.thumb.width>item.thumb.height);
+   const dw=rotate?h:w,dh=rotate?w:h;
+   if(hard){
+    render(item,tile,dw,dh);
+   }else{
+    tile.width=item?.thumb.width||1;tile.height=item?.thumb.height||1;
+    if(item)tile.getContext('2d').drawImage(item.thumb,0,0);
+    tile.classList.toggle('chosen',offset===index()&&!!item);
+    tile.title=item?'Edit photo '+(j+1):'Add photos';
+    tile.onclick=()=>item?select(j):picker.click()
+   }
+   tile.dataset.photo=j;
+   tile.style.cssText='position:absolute;left:'+((x+(rotate?w:0))*100/width)+'%;top:'+y*100/height+'%;width:'+dw*100/width+'%;height:'+dh*100/height+'%;transform-origin:0 0;transform:rotate('+(rotate?90:0)+'deg);object-fit:contain';
+   if(hard&&mini){tile.style.width=tile.width+"px";tile.style.height=tile.height+"px";tile.style.transform+=" scale("+(dw*96/tile.width)+")";tile.style.outlineWidth=(.35*tile.width/(dw*96))+"px";tile.style.outlineOffset="-"+tile.style.outlineWidth}
+   sheet.append(tile)
+  })
+ }
+ function refresh(){
+  const n=list.length,m=tiles.length,p=Math.floor(index()/m),pages=Math.max(1,Math.ceil(n/m));
+  find('.position').textContent=n?'Photo '+(index()+1)+' of '+n:'No photos yet';
+  find('.sheetLabel').textContent='Sheet '+(p+1)+' of '+pages;
+  find('.back').disabled=!p;find('.forward').disabled=p+1>=pages;
+  find('.previous').disabled=find('.following').disabled=n<2;
+  find('.total').textContent=m+' per sheet';
+  const copies=box.checked&&n?pages*m-n:0;
+  find('.summary').textContent=n+' photo'+(n===1?'':'s')+(copies?' + '+copies+' copies':'');
+  btn.disabled=busy||!n;btn.textContent=pages>1?'Print all '+pages+' sheets':'Print sheet';
+  sheetAt(grid,p,false)
+ }
+ const move=delta=>{if(list.length)select((index()+delta+list.length)%list.length)};
+ find('.previous').onclick=()=>move(-1);find('.following').onclick=()=>move(1);
+ const jump=d=>select((Math.floor(index()/tiles.length)+d)*tiles.length);
+ find('.back').onclick=()=>jump(-1);find('.forward').onclick=()=>jump(1);
+ paper.onchange=layout;if(!mini)find('#per').onchange=layout;
+ box.onchange=refresh;
+ btn.onclick=()=>{requested=id;try{window.print()}finally{requested=''}};
+ function add(files,replace=false){
+  const incoming=Array.from(files);if(!incoming.length)return;
+  queue=queue.then(async()=>{
+   busy=true;btn.disabled=true;
+   const prior=list[index()];let bad=0,chosen;
+   try{
+    for(const [i,file] of incoming.entries()){
+     batch.textContent='Loading '+(i+1)+' of '+incoming.length+'…';
+     if(file.type&&!file.type.startsWith('image/')){bad++;continue}
+     const img=new Image(),url=URL.createObjectURL(file);
+     try{
+      img.src=url;await img.decode();
+      const replacing=replace&&!chosen&&prior&&list.includes(prior);
+      const item=await ingest(file,img,replacing?prior:null);
+      if(replacing&&list.includes(prior))list[list.indexOf(prior)]=item;else list.push(item);
+      chosen??=item
+     }catch{bad++}finally{URL.revokeObjectURL(url)}
+    }
+   }finally{
+    busy=false;
+    if(chosen&&list.includes(chosen))select(list.indexOf(chosen));else refresh();
+    batch.textContent=bad?bad+' unreadable file(s) skipped.':''
+   }
+  })
+ }
+ picker.onchange=()=>{add(picker.files);picker.value=''};
+ for(const type of ['dragenter','dragover'])root.addEventListener(type,e=>{
+  if(!Array.from(e.dataTransfer.types).includes('Files'))return;
+  e.preventDefault();e.dataTransfer.dropEffect='copy';root.classList.add('dropping')
+ });
+ root.ondragleave=e=>{if(!root.contains(e.relatedTarget))root.classList.remove('dropping')};
+ root.ondrop=e=>{e.preventDefault();root.classList.remove('dropping');add(e.dataTransfer.files)};
+ const job=jobs[id]={add,refresh,list,print(){
+  $('#pageStyle').textContent='@page{size:'+width+'in '+height+'in;margin:0}';
+  for(let p=0;p<Math.ceil(list.length/tiles.length);p++){
+   const page=document.createElement('div');page.className='page '+id;
+   page.style.width=width+'in';page.style.height=height+'in';
+   printRoot.append(page);sheetAt(page,p,true)
+  }
+ }};
+ layout();return job
+}
+window.addEventListener('dragover',e=>e.preventDefault());
+window.addEventListener('drop',e=>e.preventDefault());
+window.onbeforeprint=()=>{
+ if(printing)return;
+ printing=true;printRoot.replaceChildren();
+ const name=requested||(location.hash==='#shot'?'shot':'mini');
+ const job=jobs[name]?.list.length?jobs[name]:jobs[name==='shot'?'mini':'shot'];
+ job?.print()
 };
-window.onafterprint=()=>{printing=false;layout()};
-layout();loadPhoto(0);
+window.onafterprint=()=>{printing=false;printRoot.replaceChildren();$('#pageStyle').textContent=''};
+$('#pick').onclick=$('#add').onclick=()=>$('#file').click();
+$('#replace').onclick=()=>$('#singleFile').click();
+$('#singleFile').onchange=e=>{jobs.mini.add(e.target.files,true);e.target.value=''};
+$('#remove').onclick=()=>{photos.splice(active,1);loadPhoto(Math.min(active,Math.max(0,photos.length-1)))};
+setup('mini',photos,()=>active,loadPhoto,(item,tile)=>{
+ const ratio=photos.length>12?.5:1;
+ tile.width=1260*ratio;tile.height=2040*ratio;
+ const ctx=tile.getContext('2d');ctx.scale(ratio,ratio);renderMini(ctx,item)
+},async(file,img,prior)=>{
+ const p={img,file,frame:$('#frame').value,ink:$('#ink').value,caption:prior?.caption||'',dx:0,dy:0,mode:'fill',z:100,a:0};
+ p.thumb=document.createElement('canvas');p.thumb.width=252;p.thumb.height=408;
+ const ctx=p.thumb.getContext('2d');ctx.scale(.2,.2);renderMini(ctx,p);return p
+});
+loadPhoto(0);
 </script>
 <script>
 /*! exifr 7.1.3
@@ -233,33 +329,40 @@ SOFTWARE.*/
 <section>
 <small>EXIF PHOTO FRAME</small>
 <h1>Shot on</h1>
-<input type="file" hidden accept="image/*" id="sourceFile">
-<div><button id="openShot" class="active">Choose photo</button><button id="reuse">Use Instax photo</button></div>
+<input type="file" hidden multiple accept="image/*" id="sourceFile">
+<div><button id="openShot" class="active">Add photos</button><button id="reuse">Use Instax photo</button></div>
+<p>Drop files here or select multiple photos. Photos stay on your device.</p><p class="batch" role="status"></p>
+<div class="pager"><button class="previous" aria-label="Previous photo">‹</button><span class="position"></span><button class="following" aria-label="Next photo">›</button></div>
 <p role="status" id="feedback">Choose an original photo to read its camera settings. Photos stay on your device.</p>
 <label>Camera<input id="camera" type="text" maxlength="90" placeholder="Make and model"></label>
 <div><label>Focal length<input type="text" id="focal" maxlength="18" placeholder="mm"></label><label>Aperture<input type="text" id="aperture" maxlength="18" placeholder="f/"></label></div>
 <div><label>Shutter speed<input type="text" id="shutter" maxlength="18" placeholder="seconds"></label><label>ISO<input type="text" id="iso" maxlength="16" placeholder="ISO"></label></div>
 <p id="lensInfo"></p>
-<button id="exportShot" disabled>Save framed PNG</button>
-</section></main>
+<div><button id="exportShot" disabled>Save framed PNG</button><button id="removeShot">Remove</button></div>
+</section><aside><label>Paper size<select id="shotStock"></select></label><label>Photos per sheet<select id="per"><option>1</option><option>2</option><option selected>4</option><option>6</option><option>9</option></select></label>
+ <div><strong class="total"></strong><span class="summary"></span></div>
+ <div class="grid" id="shotSheet"></div>
+ <div class="pager"><button class="back" aria-label="Previous sheet">‹</button><span class="sheetLabel"></span><button class="forward" aria-label="Next sheet">›</button></div>
+ <label><input class="copies" id="shotRepeat" type="checkbox"> Fill empty spaces with copies</label>
+ <button class="print" id="shotPrint" disabled>Print sheet</button>
+ <p>Use the same paper size, 100% scale and one page per sheet. Set margins to None and turn off headers and footers.</p></aside></main>
 <script>
 (()=>{
-const out=$('#result'), ctx=out.getContext('2d'), fields=['camera','focal','aperture','shutter','iso'].map(id=>$('#'+id));
-let photo,version=0;
+const out=$('#result'), fields=['camera','focal','aperture','shutter','iso'].map(id=>$('#'+id));
+
 const clean=s=>String(s||'').replace(/[\x00-\x1f]/g,'').trim();
 function describe(tags){
- const make=clean(tags.Make),model=clean(tags.Model);
- const camera=(model.toLowerCase().includes(make.toLowerCase())?model:[make,model].filter(Boolean).join(' ')).toUpperCase();
+ // Use the camera's model label without prefixing the EXIF manufacturer.
+ const camera=clean(tags.Model).replace(/^JK\s+IMAGING\s*,?\s*(?:LTD\.?|LIMITED)\s*/i,'').trim().toUpperCase();
  const eq=tags.FocalLengthIn35mmFormat,mm=eq>0?eq:tags.FocalLength,sec=tags.ExposureTime;
- $('#lensInfo').textContent=eq>0?'Showing 35 mm equivalent focal length.':mm>0?'Showing actual focal length.':'';
  const seconds=!(sec>0)?'':sec>=1?Number(sec.toFixed(3)):Math.abs(1/sec-Math.round(1/sec))<.05?'1/'+Math.round(1/sec):Number(sec.toPrecision(4));
  return [camera,mm>0?+mm.toFixed(2)+'mm':'',tags.FNumber>0?'f/'+ +tags.FNumber.toFixed(2):'',sec>0?seconds+'s':'',tags.ISO>0?'ISO'+tags.ISO:'']
 }
-function paint(){
- if(!photo)return;
- const [camera,...details]=fields.map(el=>el.value.trim());
+function renderShot(item,out,max){
+ const photo=item.img,ctx=out.getContext('2d');
+ const [camera,...details]=item.values.map(value=>value.trim());
  const line=details.filter(Boolean).join('   ');
- const k=Math.min(1,7600/Math.max(photo.width,photo.height),Math.sqrt(13700000/(photo.width*photo.height)));
+ const k=Math.min(1,max/Math.max(photo.width,photo.height),Math.sqrt(13700000/(photo.width*photo.height)));
  const w=Math.round(photo.width*k),h=Math.round(photo.height*k),pad=Math.round(w*.025);
  out.width=w+2*pad;out.height=h+pad+Math.round(w*(camera||line.length ? .12 : .025));
  ctx.fillStyle='#fff';ctx.fillRect(0,0,out.width,out.height);
@@ -276,27 +379,42 @@ function paint(){
  }
  if(line){ctx.textAlign='center';ctx.font='16'+font;ctx.fillStyle='#858585';ctx.fillText(line,0,camera?86:66,950)}
 }
-async function openPhoto(file){
- const id=++version,url=URL.createObjectURL(file),image=new Image();
- $('#exportShot').disabled=true;$('#feedback').textContent='Reading photo…';
- try{
-  image.src=url;await image.decode();
-  let data={};try{data=await exifr.parse(file,{gps:false,translateValues:false})||{}}catch{}
-  if(id!==version)return;
-  const values=describe(data);fields.forEach((el,i)=>el.value=values[i]);
-  photo=image;paint();out.hidden=false;$('#chooseShot').hidden=true;
-  $('#feedback').textContent=values.every(Boolean)?'Camera settings loaded. Edit any field below.':values.some(Boolean)?'Some settings are missing. Fill them in or leave them blank.':'No camera details found. Try the original file or enter the settings below.';
-  $('#exportShot').disabled=false
- }catch{if(id===version){$('#feedback').textContent='Could not open this photo. Try an original JPEG.';$('#exportShot').disabled=!photo}}
- finally{URL.revokeObjectURL(url)}
+const shots=[];let current=0;
+function thumb(item){
+ const thumb=item.thumb??=document.createElement('canvas');
+ renderShot(item,thumb,400)
 }
-fields.forEach(el=>el.oninput=paint);
+function show(i){
+ current=i;const p=shots[i];
+ fields.forEach((el,k)=>{el.value=p?.values[k]??'';el.disabled=!p});
+ out.hidden=!p;$('#chooseShot').hidden=!!p;
+ $('#exportShot').disabled=$('#removeShot').disabled=!p;
+ $('#lensInfo').textContent=p?.info||'';
+ $('#feedback').textContent=!p?'Choose original photos to read their camera settings.':p.values.every(Boolean)?'Edit any field for this photo.':'Missing camera details can be entered manually.';
+ if(p)renderShot(p,out,1500);
+ jobs.shot.refresh()
+}
+fields.forEach(el=>el.oninput=()=>{
+ const item=shots[current];if(!item)return;
+ item.values=fields.map(f=>f.value);renderShot(item,out,1500);thumb(item);jobs.shot.refresh()
+});
+const shotJob=setup('shot',shots,()=>current,show,(item,tile,w,h)=>{
+ renderShot(item,tile,Math.min(shots.length>12?1600:3000,Math.ceil(Math.max(w,h)*300)))
+},async(file,img)=>{
+ let tags={};try{tags=await exifr.parse(file,{gps:false,translateValues:false})||{}}catch{}
+ const p={file,img,values:describe(tags),info:tags.FocalLengthIn35mmFormat>0?'Showing 35 mm equivalent focal length.':tags.FocalLength>0?'Showing actual focal length.':''};
+ thumb(p);return p
+});
 $('#chooseShot').onclick=$('#openShot').onclick=()=>$('#sourceFile').click();
-$('#sourceFile').onchange=e=>{const f=e.target.files[0];if(f)openPhoto(f);e.target.value=''};
-$('#reuse').onclick=()=>{const f=photos[active]?.file;if(f)openPhoto(f);else $('#feedback').textContent='Add a photo in Instax Mini first or choose a photo here.'};
-$('#exportShot').onclick=()=>out.toBlob(blob=>{
+$('#removeShot').onclick=()=>{shots.splice(current,1);show(Math.min(current,Math.max(0,shots.length-1)))};
+$('#reuse').onclick=()=>{const f=photos[active]?.file;if(f)shotJob.add([f]);else $('#feedback').textContent='Add a photo in Instax Mini first or choose photos here.'};
+$('#exportShot').onclick=()=>{
+ const full=document.createElement('canvas');renderShot(shots[current],full,7600);
+ full.toBlob(blob=>{
  if(!blob){$('#feedback').textContent='Export failed. Try a smaller photo.';return}
  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='Shot-on.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
-});
+ })
+};
+show(0);
 })();
 </script></body></html>
