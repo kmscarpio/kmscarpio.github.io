@@ -111,24 +111,39 @@ const looks=[
  ['Faded 90s',.68,[37,37,46],[148,145,142],[245,238,224],.93,8],
  ['Dusty rose',.78,[31,18,30],[161,126,130],[255,232,222],.99,5],
  ['Vintage teal',.84,[7,26,31],[115,143,137],[250,243,213],1.13,6],
- ['Antique sepia',.09,[32,18,9],[162,127,85],[255,244,206],1.04,9]
-].map(([name,sat,lo,mid,hi,contrast,grain],id)=>{
+ ['Antique sepia',.09,[32,18,9],[162,127,85],[255,244,206],1.04,9],
+ ['Wong Kar-wai',1,[3,10,9],[112,138,107],[255,239,189],1.28,11,true]
+].map(([name,sat,lo,mid,hi,contrast,grain,night],id)=>{
  if(!id)return {name};
  const lut=lo.map((v,ch)=>Float32Array.from({length:256},(_,i)=>{
   const t=i/255;
   return v+(hi[ch]-v)*t+4*t*(1-t)*(mid[ch]-(v+hi[ch])/2)+
    (contrast-1)*256*t*(1-t)*(2*t-1)*2
  }));
- return {name,sat,lut,grain}
+ return {name,sat,lut,grain,night}
 });
 function tone(ctx,id,x,y,w,h){
- const {sat,lut:[red,green,blue],grain}=looks[id];
+ const {sat,lut:[red,green,blue],grain,night}=looks[id];
  const pixels=ctx.getImageData(x,y,w,h),d=pixels.data;
  let seed=78311;
  for(let i=0;i<d.length;i+=4){
   const lum=(54*d[i]+183*d[i+1]+19*d[i+2]+128)>>8;
   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
   const noise=((seed>>>24)/255-.5)*grain;
+  if(night){
+   // Separate crimson reds from warm midtones and shift cooler hues toward jade.
+   const r=d[i],g=d[i+1],b=d[i+2];
+   const warm=Math.min(1,Math.max(0,Math.min((r-g)/24,(g-b+6)/17,(lum-20)/45,(255-lum)/30)));
+   const redAccent=Math.min(1,Math.max(0,(r-Math.max(g,b)-30)/75))*(1-.82*warm);
+   const cool=Math.max(0,b-r)*.18;
+   const u=(i/4%w+.5)/w-.5,v=(Math.floor(i/4/w)+.5)/h-.5;
+   const edge=1-.64*(u*u+v*v)**2;
+   const blend=.78*warm;
+   d[i]=((red[r]+redAccent*18-cool*.35)*(1-blend)+(r+3)*blend)*edge+noise;
+   d[i+1]=((green[g]-redAccent*25+cool)*(1-blend)+(g-2)*blend)*edge+noise;
+   d[i+2]=((blue[b]+redAccent*7+cool*.4)*(1-blend)+(b+2)*blend)*edge+noise;
+   continue
+  }
   d[i]=red[Math.round(lum+(d[i]-lum)*sat)]+noise;
   d[i+1]=green[Math.round(lum+(d[i+1]-lum)*sat)]+noise;
   d[i+2]=blue[Math.round(lum+(d[i+2]-lum)*sat)]+noise
@@ -243,6 +258,15 @@ function snapshot(){
 }
 const jobs={},printRoot=$('#pages');
 let requested='',printing=false;
+function warnOnExit(event){
+ event.preventDefault();
+ event.returnValue=true
+}
+function updateExitWarning(){
+ const hasWork=Object.values(jobs).some(job=>job.list.length||job.loading);
+ if(hasWork)window.addEventListener('beforeunload',warnOnExit);
+ else window.removeEventListener('beforeunload',warnOnExit)
+}
 function preview(){if(!printing)jobs.mini?.refresh()}
 function setup(id,list,index,select,render,ingest){
  const mini=id==='mini',root=$('#'+id),find=s=>root.querySelector(s);
@@ -289,6 +313,7 @@ function setup(id,list,index,select,render,ingest){
   })
  }
  function refresh(){
+  updateExitWarning();
   const n=list.length,m=tiles.length,p=Math.floor(index()/m),pages=Math.max(1,Math.ceil(n/m));
   find('.position').textContent=n?'Photo '+(index()+1)+' of '+n:'No photos yet';
   find('.sheetLabel').textContent='Sheet '+(p+1)+' of '+pages;
@@ -310,7 +335,7 @@ function setup(id,list,index,select,render,ingest){
  function add(files,replace=false){
   const incoming=Array.from(files);if(!incoming.length)return;
   queue=queue.then(async()=>{
-   busy=true;btn.disabled=true;
+   busy=true;updateExitWarning();btn.disabled=true;
    const prior=list[index()];let bad=0,chosen;
    try{
     for(const [i,file] of incoming.entries()){
@@ -339,7 +364,7 @@ function setup(id,list,index,select,render,ingest){
  });
  root.ondragleave=e=>{if(!root.contains(e.relatedTarget))root.classList.remove('dropping')};
  root.ondrop=e=>{e.preventDefault();root.classList.remove('dropping');add(e.dataTransfer.files)};
- const job=jobs[id]={add,refresh,list,print(){
+ const job=jobs[id]={add,refresh,list,get loading(){return busy},print(){
   $('#pageStyle').textContent='@page{size:'+width+'in '+height+'in;margin:0}';
   for(let p=0;p<Math.ceil(list.length/tiles.length);p++){
    const page=document.createElement('div');page.className='page '+id;
